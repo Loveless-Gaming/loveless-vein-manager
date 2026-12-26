@@ -24,16 +24,22 @@ Most mods need UE4SS for VEIN. You find it in the manager under Discover, and it
 
 ## What it does
 
-- Searches and filters the VEIN mods on Nexus Mods. The download itself happens in your browser; the manager picks the file up from your Downloads folder.
+- Searches and filters the VEIN mods on Nexus Mods, and can line up the pages of the mods a mod needs.
+- Has a Downloads page with progress, cancel, try again and a searchable history. Your browser does the downloading, so pausing happens there; the manager picks the file up from your Downloads folder.
 - Shows every file before it changes anything, backs up what it replaces, and keeps a history you can undo.
 - Knows your VEIN version, and marks which mod files we've played with, which are untested and which are known not to work.
-- Finds common problems: two mods on one key, two mods replacing the same file, or a missing UE4SS.
-- Profiles, a settings editor for mods, save backups, and "Play without mods".
+- Finds common problems: two mods on one key, two mods replacing the same file, or a missing UE4SS. A key list shows what is taken and what is free.
+- Profiles, a settings editor for mods, and "Play without mods". Share your list of mods as a code.
+- Copies your newest saves each time you press Play, and backs up all of them when you ask.
 - Text up to 175%, light, dark and high contrast colors, and colors for color-blind players.
 
-| Review before anything changes | Discover | Health |
+| Downloads | Home | Discover |
 |---|---|---|
-| ![The review window with the list of files that will be added](screenshots/review.png) | ![The Discover page with cards of sample mods](screenshots/discover.png) | ![The Health page, which found two mods on one key](screenshots/health.png) |
+| ![The Downloads page with one file at 64 percent and one waiting for the browser](screenshots/downloads.png) | ![The Home page with the next thing to do, and tiles for mods, updates, health and downloads](screenshots/home.png) | ![The Discover page with cards of sample mods](screenshots/discover.png) |
+
+| Review before anything changes | Health | Keys |
+|---|---|---|
+| ![The review window with the list of files that will be added](screenshots/review.png) | ![The Health page, which found two mods on one key](screenshots/health.png) | ![The key list, with one key shared by two mods](screenshots/keys.png) |
 
 The mods in these pictures are made-up samples.
 
