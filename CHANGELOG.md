@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 beta
+
+- Fixed: the Saves page called every save from VEIN 0.026 "header damaged". The message was wrong, and the manager never changes your saves.
+- A save in a format the manager doesn't know yet is now called new and not checked, no longer damaged.
+- Known limit: in VEIN 0.026 the list of objects from mods only shows mods that keep their objects in a "Mods" folder. The page says so.
+
 ## 0.5.0 beta
 
 Tested on VEIN 0.026 Hotfix 4.
