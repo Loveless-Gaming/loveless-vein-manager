@@ -1,0 +1,52 @@
+# Loveless VEIN Manager
+
+A mod manager made only for **VEIN** (Windows, Steam version). Find mods, see every file change before it happens, and undo it afterwards.
+
+**[Download the latest version](https://github.com/Loveless-Gaming/loveless-vein-manager/releases/latest)** · [About it](https://lovelessgaming.com/tools/loveless-vein-manager/) · [Discord](https://discord.gg/qcmgVa2Fx6)
+
+This page holds the downloads and the release notes. The source isn't public.
+
+![My mods: sample mods in groups, each with a switch and a mark that says if it works](screenshots/my-mods.png)
+
+## Before you download
+
+- **It's a beta.** It runs well on our own PC, but it hasn't been tested on others yet. Back up your saves before you try new mods (Saves > "Back up all").
+- **It isn't signed.** Windows may show a blue "Windows protected your PC" window the first time: click **More info**, then **Run anyway**. The SHA-256 of each zip is in its release notes, so you can check your download.
+- **It goes online only to Nexus Mods, and only when you ask:** when you search, open a mod, check for updates or add a file. No account, no statistics, no automatic updates.
+
+## Start
+
+1. Download `LovelessVein-<version>.zip` and unzip the whole folder somewhere, for example `Documents\LovelessVein`. Not inside the game folder.
+2. Run `LovelessVein.exe`.
+3. If Vortex manages VEIN, purge VEIN in Vortex first.
+
+Most mods need UE4SS for VEIN. You find it in the manager under Discover, and it comes from its own page on Nexus Mods. The README in the zip explains the rest.
+
+## What it does
+
+- Searches and filters the VEIN mods on Nexus Mods. The download itself happens in your browser; the manager picks the file up from your Downloads folder.
+- Shows every file before it changes anything, backs up what it replaces, and keeps a history you can undo.
+- Knows your VEIN version, and marks which mod files we've played with, which are untested and which are known not to work.
+- Finds common problems: two mods on one key, two mods replacing the same file, or a missing UE4SS.
+- Profiles, a settings editor for mods, save backups, and "Play without mods".
+- Text up to 175%, light, dark and high contrast colors, and colors for color-blind players.
+
+| Review before anything changes | Discover | Health |
+|---|---|---|
+| ![The review window with the list of files that will be added](screenshots/review.png) | ![The Discover page with cards of sample mods](screenshots/discover.png) | ![The Health page, which found two mods on one key](screenshots/health.png) |
+
+The mods in these pictures are made-up samples.
+
+## Remove it
+
+Untick all mods and apply, then delete the folder. Settings, backups and the mod library are in `%LOCALAPPDATA%\LovelessVein`.
+
+## Questions and bugs
+
+Ask in the [Loveless Gaming Discord](https://discord.gg/qcmgVa2Fx6). What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+© 2026 Loveless Gaming. All rights reserved. Free to use; please don't re-upload or modify it. See [LICENSE.txt](LICENSE.txt). No mods and no mod loaders are included.
+
+Made with AI assistance (Claude), with artwork made in Google Gemini. This is a fan-made tool: it isn't made or endorsed by the developers of VEIN or by Nexus Mods.
