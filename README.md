@@ -17,7 +17,7 @@ This page holds the downloads and the release notes. The source isn't public.
 
 - **It's a beta.** It runs well on our own PC, but it hasn't been tested on others yet. Back up your saves before you try new mods (Saves > "Back up all").
 - **It isn't signed.** Windows may show a blue "Windows protected your PC" window the first time: click **More info**, then **Run anyway**. The SHA-256 of each zip is in its release notes, so you can check your download.
-- **It goes online only to Nexus Mods, and only when you ask:** when you search, open a mod, check for updates or add a file. No account, no statistics, no automatic updates.
+- **The program itself goes online only to Nexus Mods, and only when you ask:** when you search, open a mod, check for updates or add a file. Three buttons open our site veindb.com in your browser, and only when you press them. No account, no statistics, no automatic updates.
 
 ## <img src=".github/readme/ico-start.png" width="28" alt=""> Start
 
@@ -36,6 +36,7 @@ Most mods need UE4SS for VEIN. You find it in the manager under Discover, and it
 - Finds common problems: two mods on one key, two mods replacing the same file, or a missing UE4SS. A key list shows what is taken and what is free.
 - Profiles, a settings editor for mods, and "Play without mods". Share your list of mods as a code.
 - Copies your newest saves each time you press Play, and backs up all of them when you ask.
+- Opens a save on the map of [VeinDB](https://veindb.com), its world settings there, or a check of your mods.
 - Text up to 175%, light, dark and high contrast colors, and colors for color-blind players.
 
 | Downloads | Home | Discover |

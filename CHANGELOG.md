@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 beta
+
+- New: "Show on the VeinDB map" on the Saves page opens a map with what your save holds: containers you opened, where you left off, used vehicles and buildings.
+- New: "World settings on VeinDB" fills in the server settings page from a save.
+- New: "Check my mods on VeinDB" under Profiles shows what is known about each of your mods.
+- These three open veindb.com in your browser, and only when you press them.
+- Health reads the file lists VEIN and its mods use now (`.utoc`), so it sees which game files a mod replaces and which mods overlap.
+- Fixed: the save check knows the game's own objects again, not only those of mods in a "Mods" folder.
+
 ## 0.5.1 beta
 
 - Fixed: the Saves page called every save from VEIN 0.026 "header damaged". The message was wrong, and the manager never changes your saves.
