@@ -1,0 +1,31 @@
+Third-party software in Loveless VEIN Manager
+=============================================
+
+Loveless VEIN Manager itself is under the GNU GPL, version 3 or later (see LICENSE.txt). It includes the check engine of the
+Loveless Mod Console, also by Loveless Gaming and under the same license: https://github.com/Loveless-Gaming/loveless-console
+The parts below come from others and keep their own licenses.
+
+Qt 6 and PySide6 / Shiboken6 (version 6.12.1), The Qt Company Ltd. and contributors
+  Used unmodified, as separate files in the PySide6 and shiboken6 folders inside _internal (some builds
+  add the version to that name),
+  under the GNU Lesser General Public License version 3.
+  License texts: licences\LGPL-3.0.txt and licences\GPL-3.0.txt
+  You may replace these files with your own build of the same version.
+  Source code: https://download.qt.io/official_releases/QtForPython/ and
+  https://download.qt.io/official_releases/qt/6.12/6.12.1/
+  Qt contains further third-party parts, listed at https://doc.qt.io/qt-6/licenses-used-in-qt.html
+
+Python 3.15, Python Software Foundation (includes OpenSSL and others)
+  License text: licences\Python.txt
+
+pefile, Ero Carrera
+  License text: licences\pefile.txt (MIT)
+
+PyInstaller (the start-up part of LovelessVein.exe)
+  GPL with an exception that allows use in programs under any license.
+  License text: licences\PyInstaller.txt
+
+Microsoft Visual C++ runtime files, Microsoft Corporation
+  Redistributed as part of Python and Qt.
+
+No mods and no mod loaders are included. VEIN, UE4SS, Ultimate ASI Loader and every mod belong to their owners.

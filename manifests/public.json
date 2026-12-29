@@ -1,0 +1,68 @@
+{
+ "schema": 1,
+ "name": "Your mods",
+ "game": {
+  "version": "0.026",
+  "build": "27633231",
+  "exe_stamp": "0x6B2C0E06",
+  "engine": "5.8",
+  "builds": [
+   {
+    "name": "0.026 Hotfix 4",
+    "build": "27633231",
+    "exe_stamp": "0x6B2C0E06",
+    "date": "2026-12-23"
+   },
+   {
+    "name": "0.026 Hotfix 3",
+    "build": "27536038",
+    "exe_stamp": "0x6B26CDAF",
+    "date": "2026-12-19"
+   },
+   {
+    "name": "0.026",
+    "build": "27351435",
+    "exe_stamp": "0x6B1DE813",
+    "date": "2026-12-15"
+   }
+  ]
+ },
+ "compat": {
+  "0x6B2C0E06": {
+   "files": {
+    "211-629": "tested",
+    "216-708": "tested",
+    "223-726": [
+     "off",
+     "This version turns itself off on this build. The game still runs normally."
+    ],
+    "223-803": "tested",
+    "225-669": "tested",
+    "229-688": [
+     "off",
+     "It contains program code made for an older VEIN build."
+    ],
+    "231-682": [
+     "off",
+     "It contains program code made for an older VEIN build."
+    ],
+    "233-681": [
+     "off",
+     "It contains program code made for an older VEIN build."
+    ],
+    "236-702": "tested",
+    "258-780": "tested",
+    "264-779": "tested"
+   }
+  },
+  "0x6B26CDAF": {
+   "files": {
+    "211-629": "tested",
+    "216-708": "tested",
+    "223-726": "tested",
+    "225-669": "tested"
+   }
+  }
+ },
+ "mods": []
+}

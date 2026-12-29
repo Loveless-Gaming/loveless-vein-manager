@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.pytest_cache/
+build/
+dist/
+*.pyc
+
+# files of one PC, never for the repository
+console-path.txt
+data-root.txt
+nexus-testing.txt
+nexus.key
+update-keys.json

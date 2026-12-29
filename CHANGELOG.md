@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released yet, only in the source
+
+- **Open source:** the source is public, under the GNU General Public License, version 3 or later (`LICENSE`).
+- A program you download can no longer be switched to a personal Nexus key with a file beside it. That works only in a build made for your own tests.
+
 ## 0.6.0 beta
 
 - New: "Show on the VeinDB map" on the Saves page opens a map with what your save holds: containers you opened, where you left off, used vehicles and buildings.

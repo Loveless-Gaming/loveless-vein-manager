@@ -1,0 +1,16 @@
+Loveless VEIN Manager
+Copyright (C) 2026 Loveless Gaming (https://lovelessgaming.com)
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. Back up your saves.
+
+The full text of the license is in licences\GPL-3.0.txt, and at https://www.gnu.org/licenses/gpl-3.0.html
+
+Source code: https://github.com/Loveless-Gaming/loveless-vein-manager
+
+The license covers the code. The Loveless Gaming name, logo and artwork are not part of it: please give your own version its own name and look.
+
+The libraries this program ships with keep their own licenses, see THIRD-PARTY-NOTICES.txt. You may replace the Qt and PySide6 (LGPL) files in the _internal folder (some builds add the version to that name) with your own compatible versions.
+
+Games, mod loaders and other mods named or used by this program belong to their owners and are not covered by this license. Loveless Gaming is not affiliated with or endorsed by any game developer or publisher named here.
