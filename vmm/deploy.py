@@ -17,7 +17,8 @@ the plan was made with allow_drift (the changed file is backed up first either w
 """
 import hashlib, json, os, shutil, time
 
-from .core import (GuardError, atomic_copy, atomic_write, check_writable_game, file_stamp, game_path, inside, load_json, now_stamp,
+from .core import (Damaged, GuardError, atomic_copy, atomic_write, check_writable_game, file_stamp, game_path, inside, keep_damaged,
+                   load_json, load_json_checked, load_state, now_stamp, state_problem,
                    rel_key, save_json, sha256_bytes, sha256_file, norm_rel)
 
 # files only a UE4SS base package may provide (a mod shipping its own mods.txt or dwmapi.dll would clobber the loader)
@@ -106,6 +107,10 @@ class Plan:
         return '\n'.join(lines)
 
 
+def _is_link(p):
+    return os.path.islink(p) or getattr(os.path, 'isjunction', lambda _: False)(p)
+
+
 # ------------------------------------------------------------------ ledger
 def game_key(game):
     return hashlib.sha256(os.path.normcase(os.path.abspath(game)).encode()).hexdigest()[:12]
@@ -115,7 +120,19 @@ class Ledger:
     def __init__(self, data, game):
         self.data, self.game = data, os.path.abspath(game)
         self.path = os.path.join(data.ledger, game_key(game) + '.json')
-        d = load_json(self.path, None) or {}
+        self.damaged = None                     # why the record can't be read; then it is shown empty and never saved over
+        try:
+            d = load_json_checked(self.path, None)
+            d = d if isinstance(d, dict) else {}
+        except OSError as e:
+            d = {}
+            self.damaged = ('The record of the files the manager put into the game can\'t be read right now (%s), so nothing '
+                            'can be changed or undone. Close other programs that may hold it, then try again.' % e)
+        except Damaged as e:
+            d = {}
+            self.damaged = ('The record of the files the manager put into the game is damaged, so nothing can be changed or '
+                            'undone until it is sorted out (%s). A copy was kept as %s. Put a good copy back, or remove the file '
+                            'to start an empty record (the history and undo for this game are then gone).' % (e, keep_damaged(self.path)))
         self.files = d.get('files', {})
         self.held = d.get('held', {})           # originals not put back while their mod stays on (see the top)
         self.dirs = d.get('dirs', [])           # folders the manager created (removed again when empty)
@@ -123,6 +140,8 @@ class Ledger:
         self.meta = d.get('meta', {'game': self.game, 'created': now_stamp()})
 
     def save(self):
+        if self.damaged:
+            raise DeployError(self.damaged)
         save_json(self.path, {'meta': self.meta, 'files': self.files, 'held': self.held, 'dirs': self.dirs, 'txns': self.txns})
 
     def mods(self):
@@ -278,12 +297,19 @@ def apply(plan, data, approve, check_process=True, guard=check_writable_game):
         raise DeployError('%d path(s) lead outside the game folder through a link or junction (e.g. %s): nothing was changed'
                           % (len(out), out[0]))
     guard(plan.game, check_process=check_process)
-    from .core import load_json as _lj
-    if (_lj(data.file('state.json'), {}) or {}).get('safe_mode'):
+    why = state_problem(data)
+    if why:
+        raise DeployError(why + ' It can\'t tell whether safe mode is on, so nothing was changed.')
+    if load_state(data).get('safe_mode'):
         raise DeployError('safe mode is on (mods renamed aside): leave safe mode first')
     game = plan.game
+    back = recover(data, game)
+    if back:
+        raise DeployError('An interrupted change (%s) was rolled back first, so this plan no longer fits the game. Nothing else '
+                          'was changed: plan again.' % back)
     ledger = Ledger(data, game)
-    recover(data, game)
+    if ledger.damaged:
+        raise DeployError(ledger.damaged)                     # before anything in the game changes
     txn = Txn(data)
     txn.log({'txn': txn.id, 'state': 'begin', 'label': plan.label, 'plan': plan.hash(), 'time': now_stamp(), 'game': game})
     try:
@@ -333,7 +359,11 @@ def apply(plan, data, approve, check_process=True, guard=check_writable_game):
         _prune_dirs(game, ledger)
         for r in getattr(plan, 'retire_roots', []):
             base = game_path(game, r)
-            for d, _, _ in sorted(os.walk(base), key=lambda x: -len(x[0])) if os.path.isdir(base) else []:
+            found = []
+            for d, subs, _ in os.walk(base) if os.path.isdir(base) and not _is_link(base) else []:
+                subs[:] = [s for s in subs if not _is_link(os.path.join(d, s))]      # never into a junction or link
+                found.append(d)
+            for d in sorted(found, key=len, reverse=True):
                 try:
                     os.rmdir(d)
                 except OSError:
@@ -384,7 +414,12 @@ def _rollback(txn, ledger, game, force=False):
 def undo(data, game, txn_id=None, force=False, check_process=True, guard=check_writable_game):
     """Undo one transaction (default: the newest one still applied). Files changed since are left alone and listed,
     unless force. -> (txn id, [skipped rel])."""
+    why = state_problem(data)                              # before any file moves: the state can't be saved afterwards
+    if why:
+        raise DeployError(why + ' Nothing was undone.')
     ledger = Ledger(data, game)
+    if ledger.damaged:
+        raise DeployError(ledger.damaged)
     live = [t for t in ledger.txns if t.get('state') == 'done']
     if not live:
         raise DeployError('nothing to undo')
@@ -407,6 +442,8 @@ def undo(data, game, txn_id=None, force=False, check_process=True, guard=check_w
 def recover(data, game):
     """Roll back a transaction that never reached 'done' (crash or power cut mid-apply). -> txn id or None."""
     ledger = Ledger(data, game)
+    if ledger.damaged:
+        return None                                           # nothing to roll back against; the window says why
     tdir = os.path.join(data.ledger, 'txns')
     done = {t['id'] for t in ledger.txns}
     for f in sorted(os.listdir(tdir)) if os.path.isdir(tdir) else []:

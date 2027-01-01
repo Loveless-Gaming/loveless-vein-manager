@@ -10,12 +10,12 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
                                QLabel, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget)
 
 from . import APP_NAME, REPO, VERSION, STEAM_APPID
-from .core import DataRoot, EXE, GuardError, WIN64, find_game, is_game_root, process_running
-from .deploy import DeployError, recover, undo, verify
+from .core import DataRoot, EXE, GuardError, WIN64, find_game, is_game_root, process_running, state_problem
+from .deploy import DeployError, Ledger, recover, undo, verify
 from .library import LibraryError
 from .manifest import ManifestError
 from .session import Session, SessionError
-from . import checks, downloads, extras, icons, known, look, runreport, safemode, saves, theme, veindb
+from . import checks, downloads, extras, icons, known, look, runreport, safemode, saves, sources, theme, veindb
 from .gui_browse import BrowseTab
 from .gui_downloads import DownloadsPage, SideCard
 from .gui_extras import CodeDialog, ListDialog, ShareDialog
@@ -56,6 +56,44 @@ class Job(QRunnable):
             self.sig.failed.emit(traceback.format_exc(limit=6))
             return
         self.sig.done.emit(r)
+
+
+class _Told(QObject):
+    said = Signal(str)
+
+
+class ErrorLog:
+    """The built program has no console: an error in a button's function or a thread would vanish. This writes it to
+    <data>\\logs\\errors.txt and says so: in the window once there is one, before that in a message box (from a thread,
+    by way of a signal)."""
+    def __init__(self, data):
+        self.log, self.win, self.told = os.path.join(data.root, 'logs', 'errors.txt'), None, _Told()
+        self.told.said.connect(self.show)
+        sys.excepthook = lambda t, e, tb: self.note(''.join(traceback.format_exception(t, e, tb)))
+        threading.excepthook = lambda a: self.note(''.join(traceback.format_exception(a.exc_type, a.exc_value, a.exc_traceback)))
+
+    def note(self, text):
+        try:
+            os.makedirs(os.path.dirname(self.log), exist_ok=True)
+            with open(self.log, 'a', encoding='utf-8') as fh:
+                fh.write('--- %s  version %s\n%s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), VERSION, text))
+        except OSError:
+            pass
+        last = text.strip().splitlines()[-1] if text.strip() else 'unknown error'
+        self.told.said.emit('Something went wrong inside the manager: %s\n\nThe details are in %s.' % (last, self.log))
+
+    def show(self, text):
+        if self.win:
+            self.win.tell(text, 'bad', actions=[('Show the file', lambda: self.win.show_file(self.log))], stay=True)
+        else:
+            QMessageBox.critical(None, APP_NAME, text)
+
+
+def catch_errors(data, win=None):
+    """-> the ErrorLog, with its hooks in place."""
+    el = ErrorLog(data)
+    el.win = win
+    return el
 
 
 # ------------------------------------------------------------------ dialogs
@@ -498,6 +536,9 @@ class MainWindow(QMainWindow):
         r = recover(self.data, self.game)
         if r:
             self.tell('An interrupted change (%s) was rolled back.' % r, 'warn', stay=True)
+        for why in (state_problem(self.data), Ledger(self.data, self.game).damaged):
+            if why:
+                self.tell(why, 'bad', stay=True)
         self.open_session()
         self.refresh()
         if self.update_bar:
@@ -717,9 +758,23 @@ class MainWindow(QMainWindow):
         self.run_job(self.session.plan_profile, lambda plan: self._confirm_apply(plan, ids), ids, busy='Working out the changes...')
 
     def _confirm_apply(self, plan, ids, fix=False, use=False, intro=''):
+        code = sources.plan_code(self.session, plan)
+        if code:
+            by = self.session.modset.by_id if self.session.modset else {}
+            name = lambda mid: known.of(by[mid])['name'] if mid in by else mid
+            more = '\nand %d more' % (len(code) - 6) if len(code) > 6 else ''
+            if QMessageBox.question(self, APP_NAME, 'This change puts program code into the game that you have not accepted '
+                                    'before:\n%s\n\nIt runs inside the game with full access to your PC, and code made for '
+                                    'another game build can crash VEIN. Use it anyway?\n\n"Yes" is remembered for exactly these '
+                                    'files. If one of them changes, you are asked again.' % (
+                                        '\n'.join('%s (%s, %s)' % (c['file'], name(c['mod']), c['state']) for c in code[:6]) + more)
+                                    ) != QMessageBox.Yes:
+                return
         d = PlanDialog(self, plan, intro=intro)
         if d.exec() != QDialog.Accepted:
             return
+        for mid in sorted({c['mod'] for c in code}):
+            sources.accept_code(self.data, name(mid), [c for c in code if c['mod'] == mid])
         def backup_first():
             # mods going away can take objects out of a save on its next load: copy the newest slot and autosave first
             if any(o.kind == 'delete' for o in plan.ops):
@@ -986,11 +1041,17 @@ def run(data_root=None, game=None, set_path=None):
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     data = DataRoot(data_root)
+    errors = catch_errors(data)                              # before the window: an error while it is built is kept too
     theme.apply_theme(app, look.load(data))
     st = load_state_set(data)
     from . import install
     mark = install.hold_window_mark(data)                    # noqa: F841  lives as long as the window
-    w = MainWindow(data, game, set_path or st or default_set())
+    try:
+        w = MainWindow(data, game, set_path or st or default_set())
+    except Exception:                                         # noqa: BLE001
+        errors.note(traceback.format_exc())
+        return 1
+    errors.win = w
     w.show()
     return app.exec()
 

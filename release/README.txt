@@ -1,4 +1,4 @@
-Loveless VEIN Manager 0.7.1 (beta)
+Loveless VEIN Manager 0.7.2 (beta)
 by Loveless Gaming, https://lovelessgaming.com
 
 A mod manager made only for VEIN (Windows, Steam version).

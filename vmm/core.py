@@ -99,6 +99,82 @@ def load_json(path, default=None):
         return default
 
 
+class Damaged(ValueError):
+    """A record file that is there but can't be read."""
+
+
+def load_json_checked(path, default=None):
+    """Like load_json for a record that must not be lost: a missing file gives default, one whose content is broken
+    raises Damaged, so it is never taken for an empty one and saved over. A file that can't be opened right now (locked,
+    no access) raises its OSError."""
+    if not os.path.lexists(path):
+        return default
+    def read():
+        with open(path, encoding='utf-8') as fh:
+            return json.load(fh)
+    try:
+        return patient(read)
+    except ValueError as e:
+        raise Damaged('%s: %s' % (path, e)) from e
+
+
+def keep_damaged(path):
+    """A copy of a damaged record beside it (once for the same bytes). -> the copy's path, or a few words if none could be made."""
+    try:
+        return _keep_damaged(path)
+    except OSError as e:
+        return '(no copy could be made: %s)' % e
+
+
+def _keep_damaged(path):
+    with open(path, 'rb') as fh:
+        raw = fh.read()
+    for old in sorted(glob.glob(glob.escape(path) + '.damaged-*')):
+        try:
+            with open(old, 'rb') as fh:
+                if fh.read() == raw:
+                    return old
+        except OSError:
+            pass
+    kept = '%s.damaged-%s' % (path, time.strftime('%Y%m%d-%H%M%S'))
+    shutil.copy2(path, kept)
+    return kept
+
+
+STATE = 'state.json'
+
+
+def state_problem(data):
+    """Why the manager's state file (safe mode, the switched-on mods, the game version seen last) can't be used, or None."""
+    path = data.file(STATE)
+    try:
+        load_json_checked(path)
+        return None
+    except Damaged as e:
+        return ('The manager\'s state file is damaged (%s). A copy was kept as %s. Until it is put back or removed, nothing '
+                'that is recorded there is changed: safe mode, your switched-on mods, the game version seen last.'
+                % (e, keep_damaged(path)))
+    except OSError as e:
+        return 'The manager\'s state file can\'t be read right now (%s). Nothing that is recorded there is changed.' % e
+
+
+def load_state(data):
+    """The state file, or {} if there is none or it can't be read (then save_state refuses)."""
+    try:
+        d = load_json_checked(data.file(STATE), {})
+    except (Damaged, OSError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def save_state(data, st):
+    """Never over a state file that is there but can't be read: it may hold safe mode. -> raises Damaged (a ValueError)."""
+    why = state_problem(data)
+    if why:
+        raise Damaged(why)
+    save_json(data.file(STATE), st)
+
+
 def save_json(path, data, indent=1):
     if isinstance(data, dict) and 'schema' in data and 'mods' in data:
         raise ValueError('%s: a mod set is hand-laid text, change it with setedit.edit' % path)
@@ -106,6 +182,8 @@ def save_json(path, data, indent=1):
     tmp = path + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as fh:
         json.dump(data, fh, indent=indent, ensure_ascii=False)
+        fh.flush()
+        os.fsync(fh.fileno())                                 # on disk before it replaces the old one
     patient(lambda: os.replace(tmp, path))
 
 

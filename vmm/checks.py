@@ -9,7 +9,8 @@ A Finding may carry a fix: a dict that fixes.py turns into a deploy plan (backup
 """
 import glob, mmap, os, re
 
-from .core import UE4SS_MODS, WIN64, PAK_MODS, EXE, DataRoot, load_json, save_json, vortex_files, vortex_leftovers
+from .core import (UE4SS_MODS, WIN64, PAK_MODS, EXE, DataRoot, Damaged, load_json, load_state, save_json, save_state, vortex_files,
+                   vortex_leftovers)
 from . import engine, luacfg, pakindex
 
 LEVELS = {'error': 0, 'warn': 1, 'info': 2}
@@ -412,7 +413,7 @@ def clean_run_since(game, when):
 def update_findings(game, data, modset=None, ledger=None, remember=True):
     """After a VEIN update: say so, and flag C++ mods and paks, until a clean run on the new exe. Installed mods that are
     built for another exe, or known not to work on this one, are reported for as long as that is so."""
-    st = load_json(data.file('state.json'), {}) or {}
+    st = load_state(data)
     fp = fingerprint(game)
     last = st.get('game_fingerprint')
     pending = st.get('game_update')                     # {'from': fingerprint, 'to': exe stamp} until a clean run
@@ -454,7 +455,10 @@ def update_findings(game, data, modset=None, ledger=None, remember=True):
         st.pop('game_update', None)
         if pending:
             st['game_update'] = pending
-        save_json(data.file('state.json'), st)
+        try:
+            save_state(data, st)
+        except (Damaged, OSError):
+            pass                                        # a damaged state file is reported at start and never saved over
     return out, fp
 
 

@@ -87,6 +87,19 @@ def check_code(ses, mod_id, version, m=None):
     return out
 
 
+def plan_code(ses, plan):
+    """The program code a plan would put into the game that was never said yes to: whatever the way there (a new mod
+    switched on, Review and apply, a fix). -> [{'file', 'sha256', 'state', 'mod'}], every file once"""
+    here = ses.ledger().files
+    known = set(accepted(ses.data)) | {e['sha256'] for e in here.values() if e['rel'].lower().endswith(NATIVE)}
+    out = {}
+    for o in plan.ops:
+        if o.kind == 'put' and o.target and o.rel.lower().endswith(NATIVE) and o.target.sha256 not in known:
+            out.setdefault(o.target.sha256, {'file': o.rel.rsplit('/', 1)[-1], 'sha256': o.target.sha256, 'mod': o.mod,
+                                             'state': 'changed' if rel_key(o.rel) in here else 'new'})
+    return list(out.values())
+
+
 def unknown_code(code):
     """Only what has to be asked about, every file once."""
     return list({c['sha256']: c for c in code if c['state'] != 'known'}.values())

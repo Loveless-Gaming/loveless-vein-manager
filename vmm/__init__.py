@@ -7,7 +7,7 @@ ledger / undo), luacfg (config.lua editor), engine (the VEIN Console check engin
 Everything that writes takes a game root and a data root, so tests run on fake trees.
 """
 # Making your own version? Change the names, HOME and REPO here and in LovelessVein.spec: APP_ID is also what Nexus Mods and Windows see.
-VERSION = "0.7.1"
+VERSION = "0.7.2"
 APP_NAME = "Loveless VEIN Manager"
 APP_ID = "LovelessVein"
 PUBLISHER = "Loveless Gaming"

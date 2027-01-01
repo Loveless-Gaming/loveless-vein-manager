@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.2 beta
+
+- In the window, program code (`.dll`, `.asi`) is asked about before it goes into the game, whatever the way: a newly added mod switched on, "Review and apply" or a fix. "Yes" is remembered for exactly those files. The command line still doesn't ask.
+- A damaged record of the installed files is no longer replaced by an empty one: the manager keeps it, the window says so when it opens, and applying or undoing changes is refused until it is sorted out (other commands, such as `status` and `verify`, don't warn yet). A damaged state file is kept instead of being written over, no longer turns the safe-mode guard off, and stops applying and undoing changes the same way. On the command line, `vmm undo` says so instead of crashing, and an error a command doesn't expect is told and written to `logs\errors.txt` instead of opening a crash window.
+- An error the window didn't expect outside its tasks, also while it opens, is written to `logs\errors.txt` in the data folder and shown, instead of vanishing. An error inside a task (plan, apply, undo, updates) is shown as before, not logged.
+- After a crash, a change from the command line first rolls the interrupted one back and then stops, so it can be planned again, instead of losing what the roll-back did.
+- Taking old files away no longer empties folders behind a junction or link.
+- "Play without mods" ends in the game folder it started in. `vmm fix 0` is refused instead of acting on the last finding.
+- Saved records are written to the disk before they replace the old ones.
+
 ## 0.7.1 beta
 
 0.7.0 was never released; 0.7.1 holds all of it.

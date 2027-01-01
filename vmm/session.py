@@ -10,7 +10,7 @@ edits owned by 'fix'; disabling a managed mod removes it from the profile. All o
 """
 import json, os
 
-from .core import DataRoot, load_json, save_json, game_path, rel_key, norm_rel
+from .core import DataRoot, load_json, load_state, save_json, save_state, game_path, rel_key, norm_rel
 from .deploy import Ledger, Target, apply, make_plan
 from .library import Library
 from .manifest import ManifestError, ModSet, build_targets
@@ -35,10 +35,10 @@ class Session:
 
     # ------------------------------------------------------------ state
     def state(self):
-        return load_json(self.data.file('state.json'), {}) or {}
+        return load_state(self.data)
 
     def _save_state(self, st):
-        save_json(self.data.file('state.json'), st)
+        save_state(self.data, st)
 
     def ledger(self):
         return Ledger(self.data, self.game)

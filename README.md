@@ -69,7 +69,7 @@ py -3.15 -m venv .venv
 - `--data` names the folder for its library, settings and backups. Without it, the source uses the same folder as an installed copy.
 - It works with your real game, so review each change as usual. `--game <folder>` picks another one.
 - Is the console somewhere else? Name its folder first: `set VMM_CONSOLE=D:\code\loveless-console` (PowerShell: `$env:VMM_CONSOLE = "D:\code\loveless-console"`).
-- The tests use made-up game folders: `.venv\Scripts\python tools\run_tests.py`. The tests for signed updates are skipped, because the signing tool isn't public.
+- The tests use made-up game folders: `.venv\Scripts\python tools\run_tests.py`. Without the signing tool, which isn't public, 40 of the 42 tests in `tests/test_update.py` are skipped: every test of the updater, the zip-safety, rollback, swap and full-disk cases included, because each starts from a signed update.
 
 ## <img src=".github/readme/ico-tools.png" width="28" alt=""> Compile it yourself
 

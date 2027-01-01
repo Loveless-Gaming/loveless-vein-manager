@@ -15,7 +15,7 @@ r"""Headless commands (also what the GUI calls). Every write needs the dry-run's
 import argparse, os, sys
 
 from . import APP_NAME, VERSION
-from .core import DataRoot, GuardError, find_game, is_game_root, vortex_files
+from .core import DataRoot, Damaged, GuardError, find_game, is_game_root, vortex_files
 from .deploy import DeployError, Ledger, apply, make_plan, recover, undo, verify
 from .library import Library, LibraryError
 from .manifest import ManifestError, ModSet, build_targets
@@ -170,6 +170,9 @@ def main(argv=None):
                         for j, o in enumerate(f.fix['options']):
                             print('        option %d: %s' % (j, o.get('label', o)))
                 return 0
+            if not 1 <= args.number <= len(F):
+                sys.exit('there is no finding %d (see "vmm check": %s)' % (
+                    args.number, '1 to %d' % len(F) if F else 'it found nothing'))
             f = F[args.number - 1]
             if not f.fix:
                 sys.exit('finding %d has no automatic fix' % args.number)
@@ -208,7 +211,7 @@ def main(argv=None):
                 return 0
             print('applied: %s' % apply(p, data, args.approve))
             return 0
-    except (DeployError, GuardError, ManifestError, LibraryError, NexusError) as e:
+    except (DeployError, GuardError, ManifestError, LibraryError, NexusError, Damaged) as e:
         print('error: %s' % e, file=sys.stderr)
         return 2
     return 0

@@ -9,7 +9,7 @@ Renames only: nothing is copied or deleted, and the ledger's hashes stay valid.
 """
 import os
 
-from .core import WIN64, PAK_MODS, load_json, save_json, now_stamp, GuardError, process_running, EXE
+from .core import WIN64, PAK_MODS, Damaged, load_state, save_state, state_problem, now_stamp, GuardError, process_running, EXE
 
 SUFFIX = '.vmm-safe'
 TARGETS = ('/'.join(WIN64) + '/dwmapi.dll', '/'.join(WIN64) + '/version.dll', '/'.join(PAK_MODS),
@@ -17,7 +17,7 @@ TARGETS = ('/'.join(WIN64) + '/dwmapi.dll', '/'.join(WIN64) + '/version.dll', '/
 
 
 def _state(data):
-    return load_json(data.file('state.json'), {}) or {}
+    return load_state(data)
 
 
 def active(data):
@@ -27,6 +27,9 @@ def active(data):
 def enter(game, data, check_process=True):
     if check_process and process_running(EXE):
         raise GuardError('VEIN is running. Close it first.')
+    why = state_problem(data)
+    if why:
+        raise Damaged(why)                         # before anything is renamed: it could not be recorded
     if active(data):
         return active(data)['moved']
     moved = []
@@ -43,7 +46,7 @@ def enter(game, data, check_process=True):
         raise
     st = _state(data)
     st['safe_mode'] = {'game': game, 'moved': moved, 'since': now_stamp()}
-    save_json(data.file('state.json'), st)
+    save_state(data, st)
     return moved
 
 
@@ -53,6 +56,7 @@ def exit(game, data, check_process=True):
         return []
     if check_process and process_running(EXE):
         raise GuardError('VEIN is still running. Close it first.')
+    game = sm.get('game') or game                  # the folder it was started in, even if another one is open now
     back, problems = [], []
     for rel in sm['moved']:
         p = os.path.join(game, *rel.split('/'))
@@ -67,7 +71,7 @@ def exit(game, data, check_process=True):
         st['safe_mode']['moved'] = problems
     else:
         st.pop('safe_mode', None)
-    save_json(data.file('state.json'), st)
+    save_state(data, st)
     if problems:
         raise GuardError('could not restore (a new file is in the way): %s' % ', '.join(problems))
     return back
