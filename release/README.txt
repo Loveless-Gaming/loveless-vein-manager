@@ -1,4 +1,4 @@
-Loveless VEIN Manager 0.6.1 (beta)
+Loveless VEIN Manager 0.7.1 (beta)
 by Loveless Gaming, https://lovelessgaming.com
 
 A mod manager made only for VEIN (Windows, Steam version).
@@ -13,7 +13,7 @@ INSTALL MODS
   2. Discover: search or use the filters, pick a card, "Get". Your browser opens the Nexus page; click "Manual download" there.
      The Downloads page shows how far it is. When it is there, the manager checks it against Nexus and puts it in your list, switched off.
      "Get it and what it needs" lines up the pages of the needed mods too.
-     You can also drop .zip, .rar or .7z files on the window.
+     You can also drop .zip, .rar or .7z files on the window. If Nexus can't be reached, the manager says so and asks before it adds them unchecked.
   3. Most mods need UE4SS (VEIN), and .asi mods need Ultimate ASI Loader (version.dll from its GitHub page). Add them the same way.
   4. My mods: switch on what you want, "Review and apply", read the list, apply. What a mod needs is switched on with it.
 
@@ -50,6 +50,7 @@ WHAT GOES ONLINE
   The manager asks nexusmods.com only when you open Discover, search, use a filter (it then reads the whole list of VEIN mods), turn a
   page, open a mod's page, get a mod, check for updates or add a file. To recognise a file it sends the
   file's MD5 fingerprint, never the file. No account, no key, no statistics, no automatic updates.
+  Without a connection everything else works: your list, adding files you already have, apply, undo, Health, saves and Play.
   The three VeinDB buttons open veindb.com in your browser, and only when you press them. The data is in the part of the link that browsers keep to themselves, so
   a save's places and your list of mods aren't sent to the site. World settings are the exception: that page keeps them in its address, so the site sees them
   when the address is opened again. Your Steam ID and character names are never in a link. The name of the save is.

@@ -154,10 +154,12 @@ def owners(ses, info, files):
 def store(ses, path, info, files, md5=None, confirmed=False):
     """Put a checked archive into the library: as a new version of the listed mod(s) it belongs to, else as a mod of the
     user's own (off until ticked). Nothing in the game changes. -> [{'id', 'name', 'version', 'result', 'why'}]
-    result: same (already in use) | ready | review | added"""
-    if info.get('scan') == 'QUARANTINED':
-        raise nexus.NexusError('Nexus has quarantined this file: not adding it.')
+    result: same (already in use) | checked (was added without Nexus, now it knows the file) | ready | review | added"""
     label, digest = nexus.version_label(info), sha256_file(path)
+    local = _local(ses, digest)
+    if info.get('scan') == 'QUARANTINED':
+        raise nexus.NexusError('Nexus has quarantined this file: not adding it.' + (
+            ' It is already in your list as "%s", added without a check: switch it off, apply, and remove it.' % local['name'] if local else ''))
     source = {'nexus': {'mod_id': info['mod_id'], 'file_id': info['file_id'], 'version': info['version'], 'name': info['name']},
               'md5': md5, 'confirmed': bool(confirmed)}
     out = []
@@ -176,20 +178,45 @@ def store(ses, path, info, files, md5=None, confirmed=False):
         out.append({'id': m['id'], 'name': m['name'], 'version': label, 'result': 'review' if why else 'ready', 'why': why})
     if out:
         return out
+    if local:
+        return [_known_now(ses, local, info, source)]
     mine = next((a for a in load(ses.data)['added'] if (a['nexus'].get('mod_id'), a['nexus'].get('file_id')) == (info['mod_id'], info['file_id'])), None)
     if mine:
         return [{'id': mine['id'], 'name': mine['name'], 'version': mine['version'], 'result': 'same', 'why': ''}]
     return _add_new(ses, path, info.get('mod_name') or info['name'], label, source, 'Added by you from Nexus: %s %s' % (info['name'], info['version']))
 
 
-def store_local(ses, path):
-    """An archive Nexus does not know (from GitHub, a friend, your own mod): the user has agreed to add it as it is."""
+def _local(ses, digest):
+    """The mod the user added from exactly this file without Nexus knowing about it, or None."""
+    return next((a for a in load(ses.data)['added'] if not (a.get('nexus') or {}).get('mod_id')
+                 and (ses.lib.record(a['id'], a['version']) or {}).get('sha256') == digest), None)
+
+
+def _known_now(ses, entry, info, source):
+    """A file that was added while Nexus could not be asked is added again, and now Nexus knows it: the same entry, from here on with its
+    page, so it gets update checks. Its files, and whether it is on, stay as they are."""
+    rec = ses.lib.record(entry['id'], entry['version'])
+    save_json(os.path.join(ses.lib.path(entry['id'], entry['version']), 'record.json'), dict(rec, source=source))
+    src = load(ses.data)
+    a = next(a for a in src['added'] if a['id'] == entry['id'])
+    a.update(nexus=source['nexus'], notes='Added by you from a file; Nexus knows it as %s %s' % (info['name'], info['version']))
+    a.pop('unchecked', None)
+    save(ses.data, src)
+    ses.reload_set()
+    return {'id': a['id'], 'name': a['name'], 'version': a['version'], 'result': 'checked', 'why': ''}
+
+
+def store_local(ses, path, unchecked=False):
+    """An archive Nexus does not know (from GitHub, a friend, your own mod), or, with unchecked, one it could not be asked about: the user
+    has agreed to add it as it is."""
     digest = sha256_file(path)
     mine = next((a for a in load(ses.data)['added'] if (ses.lib.record(a['id'], a['version']) or {}).get('sha256') == digest), None)
     if mine:
         return [{'id': mine['id'], 'name': mine['name'], 'version': mine['version'], 'result': 'same', 'why': ''}]
     name = os.path.splitext(os.path.basename(path))[0]
-    return _add_new(ses, path, name, 'file-' + digest[:8], {'local': os.path.basename(path)}, 'Added by you from a file; not checked against Nexus')
+    return _add_new(ses, path, name, 'file-' + digest[:8], {'local': os.path.basename(path)},
+                    'Added by you from a file; Nexus could not be asked about it' if unchecked else 'Added by you from a file; not checked against Nexus',
+                    **({'unchecked': True} if unchecked else {}))
 
 
 def remove(ses, mod_id):
@@ -208,7 +235,7 @@ def remove(ses, mod_id):
     ses.reload_set()
 
 
-def _add_new(ses, path, name, label, source, note):
+def _add_new(ses, path, name, label, source, note, **more):
     src = load(ses.data)
     taken = {m['id'] for m in (ses.modset.mods if ses.modset else [])} | {a['id'] for a in src['added']}
     base = slug(name)[:40].strip('-')
@@ -221,9 +248,9 @@ def _add_new(ses, path, name, label, source, note):
         some = ', '.join(list_files(ses.lib.files_dir(mid, label))[:5])
         shutil.rmtree(os.path.join(ses.lib.root, mid))        # the folder made two lines up
         raise LibraryError('This archive has no files the manager knows how to place in VEIN (it holds: %s).' % some)
-    src['added'].append({'id': mid, 'name': name, 'version': label, 'status': 'install', 'batch': 0,
-                         'user': True, 'kind': _kind(mapping.values()), 'archive': os.path.basename(path),
-                         'nexus': source.get('nexus') or {}, 'notes': note})
+    src['added'].append(dict({'id': mid, 'name': name, 'version': label, 'status': 'install', 'batch': 0,
+                              'user': True, 'kind': _kind(mapping.values()), 'archive': os.path.basename(path),
+                              'nexus': source.get('nexus') or {}, 'notes': note}, **more))
     save(ses.data, src)
     ses.reload_set()
     return [{'id': mid, 'name': src['added'][-1]['name'], 'version': label, 'result': 'added', 'why': ''}]

@@ -37,7 +37,9 @@ class Card(QFrame):
         text = notice.text if len(notice.text) <= LINES else notice.text[:LINES].rsplit(' ', 1)[0] + ' ...'
         self.words = label(text)
         self.words.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        row.addWidget(self.words, 1)
+        for w in (s, self.words) if cross else ():             # level with the cross, also when the words take two lines
+            w.setContentsMargins(0, theme.px(5), 0, 0)
+        row.addWidget(self.words, 1, Qt.AlignTop)
         if cross:
             x = button('\u2715', lambda: used(self))
             x.setObjectName('flat')

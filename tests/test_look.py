@@ -34,8 +34,19 @@ def test_everything_is_readable(name, safe):
     for back in ('RAISED', 'HOVER'):
         assert ratio(c['BONE'], c[back]) >= 4.5
     assert ratio(c['INK'], c['EMBER']) >= 4.5 and ratio(c['INK'], c['EMBER2']) >= 4.5
-    for edge in ('EDGE', 'EMBER', 'AMBER'):
+    assert ratio(c['NIGHT'], c['AMBER']) >= 4.5               # the sign on a switch or tick that is on
+    for edge in ('EDGE', 'AMBER', 'REDHI'):                   # EMBER is no edge: only a surface with INK on it (see the next test)
         assert ratio(c[edge], c['SLATE']) >= 3 and ratio(c[edge], c['NIGHT']) >= 3, (name, edge)
+
+
+def test_red_is_only_a_surface():
+    """The site's red is too dark on the teal for a line or a sign: the style sheet and the painted parts only fill with it."""
+    import re
+    assert not re.findall(r'(?<!background: )%\(EMBER2?\)s', theme.CSS)
+    for f in os.listdir(os.path.join(ROOT, 'vmm')):
+        if f.endswith('.py') and f != 'theme.py':
+            for line in open(os.path.join(ROOT, 'vmm', f), encoding='utf-8'):
+                assert 'EMBER' not in line or 'raised(p, by' in line, (f, line)
 
 
 def test_every_state_has_its_own_sign():

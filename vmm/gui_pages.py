@@ -160,7 +160,7 @@ class HistoryPage(Page):
 # ------------------------------------------------------------------ Options
 KEYS = (('Ctrl+1 to Ctrl+9', 'Open a page'), ('Ctrl+F', 'Search'), ('Space', 'Switch the chosen mod on or off'), ('Menu key', 'What else you can do with the chosen mod'), ('Ctrl+Enter', 'Review and apply'),
         ('F5', 'Check the game again'), ('Ctrl and + or -', 'Bigger or smaller text'), ('Ctrl+0', 'Normal text size'),
-        ('Tab, Shift+Tab', 'Move between buttons; the yellow or blue ring shows where you are'))
+        ('Tab, Shift+Tab', 'Move between buttons; the gold or white ring shows where you are'))
 CHECKS = (('bold', 'Bolder text', 'Thicker letters everywhere.'), ('clear_font', 'Wider letters', 'Verdana: wider, with more space between letters.'),
           ('roomy', 'More space', 'Taller rows and bigger buttons, easier to hit.'),
           ('safe_colours', 'Color-blind friendly colors', 'Blue, yellow and orange in place of green and red. Every color also has a sign and a word.'),
@@ -187,7 +187,7 @@ class OptionsPage(Page):
         grid = QGridLayout()
         grid.setHorizontalSpacing(14)
         for i, (text, w, why) in enumerate((('Text size', self.size, 'Makes everything bigger. Also Ctrl and + or -.'),
-                             ('Colors', self.theme, 'High contrast uses pure black with white and yellow.'))):
+                             ('Colors', self.theme, 'High contrast uses black with white and pale gold.'))):
             t = label(text, wrap=False)
             t.setBuddy(w)
             w.setAccessibleName(text)

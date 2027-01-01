@@ -136,12 +136,53 @@ def rel_key(rel):
     return rel.replace('\\', '/').strip('/').lower()
 
 
+class UnsafePath(ValueError):
+    """A path that could lead out of the game folder (or the backups): '..', a drive, a ':' or an empty part."""
+
+
+def unsafe_reason(rel):
+    """Why this game-relative path is not allowed, or '' if it is fine. Slashes at either end are not judged here."""
+    if not isinstance(rel, str):
+        return 'not text'
+    s = rel.replace('\\', '/').strip('/')
+    if not s:
+        return 'empty'
+    if ':' in s:
+        return 'a drive or ":" in it'
+    if '\0' in s:
+        return 'a NUL character in it'
+    for part in s.split('/'):
+        if not part:
+            return 'an empty part ("//")'
+        if not part.strip('. '):            # '..', '.', '...', '.. ': Windows drops trailing dots and spaces, so all of them mean a folder up or here
+            return 'a part that is only dots and spaces (%r)' % part
+    return ''
+
+
 def norm_rel(rel):
+    """A game-relative path with forward slashes and no slash at either end. Raises UnsafePath for one that could point anywhere
+    but inside the game folder: every path the manager writes, deletes or backs up comes through here."""
+    why = unsafe_reason(rel)
+    if why:
+        raise UnsafePath('%r is not a path inside the game folder: %s' % (rel, why))
     return rel.replace('\\', '/').strip('/')
 
 
+def inside(root, path, real=False):
+    """Is path the folder root or below it? real=True also follows links and junctions."""
+    f = os.path.realpath if real else os.path.abspath
+    r, p = os.path.normcase(f(root)), os.path.normcase(f(path))
+    try:
+        return os.path.commonpath([r, p]) == r
+    except ValueError:                      # another drive
+        return False
+
+
 def game_path(game, rel):
-    return os.path.join(game, *norm_rel(rel).split('/'))
+    p = os.path.join(game, *norm_rel(rel).split('/'))
+    if not inside(game, p):
+        raise UnsafePath('%r leads out of the game folder' % rel)
+    return p
 
 
 def human_size(n):

@@ -9,7 +9,7 @@
 
 A mod manager made only for **VEIN** (Windows, Steam version). Find mods, see every file change before it happens, and undo it afterwards.
 
-This page holds the downloads, the release notes and the source. The source is newer than the public download (0.6.0).
+This page holds the downloads, the release notes and the source.
 
 ![My mods: sample mods in groups, each with a switch and a mark that says if it works](screenshots/my-mods.png)
 

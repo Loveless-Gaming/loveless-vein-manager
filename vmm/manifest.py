@@ -17,7 +17,7 @@ a mod update that moved the code is caught instead of shipped half-patched.
 """
 import fnmatch, glob, json, os, re
 
-from .core import load_json, norm_rel, rel_key
+from .core import load_json, norm_rel, rel_key, unsafe_reason
 from .deploy import Target
 from . import inicfg, luacfg
 
@@ -27,6 +27,14 @@ UE4SS_MOD_RE = re.compile(r'^(vein/binaries/win64/ue4ss/mods/[^/]+)/(scripts/mai
 
 class ManifestError(Exception):
     pass
+
+
+def _path_error(rel):
+    """What is wrong with a game path in a set file, or ''. Stricter than norm_rel: a set author writes paths as they are."""
+    if isinstance(rel, str) and rel.replace('\\', '/').startswith('/'):
+        return 'starts with a slash (write it relative to the game folder)'
+    why = unsafe_reason(rel)
+    return 'not a path inside the game folder: %s' % why if why else ''
 
 
 class ModSet:
@@ -102,6 +110,19 @@ class ModSet:
             for r in m.get('requires', []):
                 if r not in self.by_id:
                     errs.append('%s requires unknown %s' % (m.get('id'), r))
+            mp = m.get('map') or {}
+            if not isinstance(mp, dict):
+                errs.append('%s: map must be {archive file: game path}' % m.get('id'))
+                mp = {}
+            for src, dst in mp.items():
+                why = _path_error(dst)
+                if why or not isinstance(src, str):
+                    errs.append('%s: map %r -> %r: %s' % (m.get('id'), src, dst, why or 'the archive file must be text'))
+        for r in self.retire:
+            path = r.get('path') if isinstance(r, dict) else None
+            why = _path_error(path) if isinstance(r, dict) else 'must be {path, why, batch}'
+            if why:
+                errs.append('retire %r: %s' % (path if isinstance(r, dict) else r, why))
         for stamp, d in self.compat_data.items():
             for key in list(d.get('tested') or []) + list(d.get('checked') or []) + list(d.get('off') or {}):
                 if '@' not in key:

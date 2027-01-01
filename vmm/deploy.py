@@ -17,7 +17,7 @@ the plan was made with allow_drift (the changed file is backed up first either w
 """
 import hashlib, json, os, shutil, time
 
-from .core import (GuardError, atomic_copy, atomic_write, check_writable_game, file_stamp, game_path, load_json, now_stamp,
+from .core import (GuardError, atomic_copy, atomic_write, check_writable_game, file_stamp, game_path, inside, load_json, now_stamp,
                    rel_key, save_json, sha256_bytes, sha256_file, norm_rel)
 
 # files only a UE4SS base package may provide (a mod shipping its own mods.txt or dwmapi.dll would clobber the loader)
@@ -272,6 +272,11 @@ def apply(plan, data, approve, check_process=True, guard=check_writable_game):
     if blocked:
         raise DeployError('%d managed file(s) were changed since deploy (e.g. %s); review them or plan with allow_drift'
                           % (len(blocked), blocked[0]))
+    out = [r for r in [o.rel for o in plan.ops] + list(getattr(plan, 'retire_roots', []))
+           if not inside(plan.game, game_path(plan.game, r), real=True)]          # game_path itself refuses '..', drives and the like
+    if out:
+        raise DeployError('%d path(s) lead outside the game folder through a link or junction (e.g. %s): nothing was changed'
+                          % (len(out), out[0]))
     guard(plan.game, check_process=check_process)
     from .core import load_json as _lj
     if (_lj(data.file('state.json'), {}) or {}).get('safe_mode'):

@@ -25,6 +25,14 @@ PyInstaller (the start-up part of LovelessVein.exe)
   GPL with an exception that allows use in programs under any license.
   License text: licences\PyInstaller.txt
 
+Jersey 15 (font), Copyright 2023 The Soft Type Project Authors (https://github.com/scfried/soft-type-jersey)
+  Used unmodified, under the SIL Open Font License, version 1.1.
+  License text: licences\OFL-Jersey15.txt
+
+Atkinson Hyperlegible (font, regular and bold), Copyright 2020 Braille Institute of America, Inc.
+  Used unmodified, under the SIL Open Font License, version 1.1.
+  License text: licences\OFL-AtkinsonHyperlegible.txt
+
 Microsoft Visual C++ runtime files, Microsoft Corporation
   Redistributed as part of Python and Qt.
 

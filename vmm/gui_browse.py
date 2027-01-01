@@ -187,7 +187,8 @@ class BrowseTab(QWidget):
 
     def regrid(self):
         """As many cards side by side as fit, all the same size."""
-        self.filters.setFixedWidth(theme.px(215))
+        wide = self.filters.widget().sizeHint().width() + self.filters.verticalScrollBar().sizeHint().width() + theme.px(10)
+        self.filters.setFixedWidth(max(theme.px(215), wide))        # no filter name is cut off
         side = not self.side.isHidden()
         room = self.width() >= theme.px(1180 if side else 760)
         self.filters.setVisible(room if self.want_filters is None else self.want_filters and (room or not side))
@@ -303,6 +304,7 @@ class BrowseTab(QWidget):
             if mine == self.ticket:
                 self.count.setText(msg)
                 self.asked = bool(self.hits)
+                self.win.nexus.no_answer(msg)
 
         def job():
             if not everything:
@@ -486,7 +488,13 @@ class BrowseTab(QWidget):
             self.mod_pages[mod_id] = p
             if self.wanted == mod_id:
                 self.show_page(p)
-        self.work(lambda: cl.details(mod_id), done, lambda msg: self.clear_page(msg) if self.wanted == mod_id else None)
+        self.work(lambda: cl.details(mod_id), done, lambda msg: self.no_page(mod_id, msg))
+
+    def no_page(self, mod_id, msg):
+        """Its text could not be fetched. The browser may still get there."""
+        if self.wanted == mod_id:
+            self.clear_page(msg)
+            self.open_btn.setEnabled(True)
 
     def show_page(self, p):
         self.clear_page(p['name'])
@@ -559,8 +567,8 @@ class BrowseTab(QWidget):
             self.win.nexus.get_many([(n['mod_id'], 0) for n in self.lacks()] + [(self.page['mod_id'], self.page['files'][i]['file_id'])])
 
     def open(self):
-        if self.page:
-            self.win.nexus.open_url(nexus.mod_page(self.page['mod_id']))
+        if self.page or self.wanted:
+            self.win.nexus.open_url(nexus.mod_page(self.page['mod_id'] if self.page else self.wanted))
 
     def get(self):
         i = self.files.currentIndex()

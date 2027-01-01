@@ -5,7 +5,7 @@ Everything painted also carries its text on the item, so screen readers and test
 import os
 
 from PySide6.QtCore import QPoint, QEvent, QRect, QRectF, QSize, QSizeF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QImageReader, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QImageReader, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QLabel, QLayout, QPushButton, QSizePolicy, QStackedWidget, QStyle, QStyledItemDelegate, QTreeWidget, QVBoxLayout, QWidget
 
 from . import icons, theme
@@ -65,14 +65,74 @@ def cover(pm, w, h, dpr=1.0, down=.5):
     return out
 
 
-def rounded(p, rect, r, fill=None, line=None, width=1):
-    p.setPen(QPen(QColor(line), width) if line else Qt.NoPen)
-    p.setBrush(QColor(fill) if fill else Qt.NoBrush)
-    p.drawRoundedRect(QRectF(rect).adjusted(.5, .5, -.5, -.5), r, r)
+BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
+
+
+def pixels(pm, w, h, dpr=1.0, down=.5, dissolve=0):
+    """One of our own pictures as the site shows them: big square dots and few colours, at any size.
+    dissolve: how much of the width, from the left, breaks up into single dots."""
+    if pm.isNull() or w < 1 or h < 1:
+        return QPixmap()
+    key = ('dots', pm.cacheKey(), w, h, dpr, down, dissolve)
+    if key in _fit:
+        return _fit[key]
+    dot, W, H = max(1, round(2 * dpr)), round(w * dpr), round(h * dpr)
+    lw, lh = -(-W // dot), -(-H // dot)
+    im = pm.toImage().scaled(QSize(lw, lh), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+    im = im.copy((im.width() - lw) // 2, round((im.height() - lh) * down), lw, lh).convertToFormat(QImage.Format_RGB32)
+    p = QPainter(im)
+    p.setCompositionMode(QPainter.CompositionMode_Plus)
+    p.drawTiledPixmap(im.rect(), _dither())
+    p.end()
+    im = im.convertToFormat(QImage.Format_RGB444, Qt.ThresholdDither).convertToFormat(QImage.Format_ARGB32_Premultiplied)      # 16 steps per colour
+    edge = round(lw * dissolve)
+    if edge:
+        mask = QImage(edge, 4, QImage.Format_ARGB32_Premultiplied)
+        mask.fill(Qt.transparent)
+        for y in range(4):
+            for x in range(edge):
+                if x / edge * 16 > BAYER[y][x % 4]:
+                    mask.setPixel(x, y, 0xffffffff)
+        p = QPainter(im)
+        p.setCompositionMode(QPainter.CompositionMode_DestinationIn)
+        p.drawTiledPixmap(QRect(0, 0, edge, lh), QPixmap.fromImage(mask))
+        p.end()
+    out = QPixmap.fromImage(im.scaled(lw * dot, lh * dot).copy(0, 0, W, H))
+    out.setDevicePixelRatio(dpr)
+    if len(_fit) > 150:
+        _fit.clear()
+    _fit[key] = out
+    return out
+
+
+def _dither():
+    im = QImage(4, 4, QImage.Format_RGB32)
+    for y in range(4):
+        for x in range(4):
+            v = BAYER[y][x]
+            im.setPixel(x, y, 0xff000000 | v << 16 | v << 8 | v)
+    return QPixmap.fromImage(im)
+
+
+def box(p, rect, fill=None, line=None, width=1):
+    """A square box, its line just inside rect."""
+    if fill:
+        p.fillRect(rect, QColor(fill))
+    if line:
+        p.setPen(QPen(QColor(line), width, Qt.SolidLine, Qt.SquareCap, Qt.MiterJoin))
+        p.setBrush(Qt.NoBrush)
+        p.drawRect(QRectF(rect).adjusted(width / 2, width / 2, -width / 2, -width / 2))
+
+
+def raised(p, rect, fill, light, dark, width=2):
+    """A button as the style sheet draws them: light above and left, dark below and right."""
+    p.fillRect(rect, QColor(dark))
+    p.fillRect(rect.adjusted(0, 0, -width, -width), QColor(light))
+    p.fillRect(rect.adjusted(width, width, -width, -width), QColor(fill))
 
 
 def pill(p, x, cy, text, tone, font, right=None):
-    """A rounded label with a sign in front. -> its width"""
+    """A square label with a sign in front. -> its width"""
     colour, sign = TONE[tone]
     c = getattr(theme, colour)
     f = QFont(font)
@@ -83,7 +143,7 @@ def pill(p, x, cy, text, tone, font, right=None):
     t = fm.elidedText('%s  %s' % (sign, text), Qt.ElideRight, room)
     w = fm.horizontalAdvance(t) + 2 * pad
     r = QRect(x, cy - h // 2, w, h)
-    rounded(p, r, h / 2, None, c, 1.4)
+    box(p, r, theme.NIGHT, c, 2 if theme.SCALE > 1.2 else 1)
     p.setFont(f)
     p.setPen(QColor(c))
     p.drawText(r, Qt.AlignCenter, t)
@@ -140,7 +200,7 @@ class Pages(QStackedWidget):
 
 
 class Banner(QWidget):
-    """Page title over a strip of artwork. The text side is always solid, so it stays readable; without art it is plain."""
+    """Page title in a window frame like the site's, with a strip of artwork. The text side is always solid, so it stays readable; without art it is plain."""
     def __init__(self, title, line, picture):
         super().__init__()
         self.title, self.line, self.picture = title, line, picture
@@ -158,10 +218,7 @@ class Banner(QWidget):
         return self.window().height() / theme.SCALE < 560
 
     def _big(self):
-        f = QFont(self.font())
-        f.setPointSizeF(17 * theme.SCALE)
-        f.setBold(True)
-        return f
+        return theme.head(17)
 
     def changeEvent(self, e):
         super().changeEvent(e)
@@ -170,22 +227,16 @@ class Banner(QWidget):
 
     def paintEvent(self, _):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
         r = self.rect()
-        path = QPainterPath()
-        path.addRoundedRect(QRectF(r), 6, 6)
-        p.setClipPath(path)
         p.fillRect(r, QColor(theme.SLATE))
-        pic = art(self.picture) if theme.ART else QPixmap()
+        pic, taken = art(self.picture) if theme.ART else QPixmap(), 0
         if not pic.isNull():
-            w = min(r.width() * 62 // 100, r.height() * 7)
-            p.drawPixmap(r.width() - w, 0, cover(pic, w, r.height(), self.devicePixelRatioF(), .8))
-            g = QLinearGradient(r.width() - w, 0, r.width() - w * .35, 0)
-            solid, clear = QColor(theme.SLATE), QColor(theme.SLATE)
-            clear.setAlpha(0)
-            g.setColorAt(0, solid)
-            g.setColorAt(1, clear)
-            p.fillRect(QRect(r.width() - w - 1, 0, w + 1, r.height()), g)
+            wide = min(r.width() * 62 // 100, r.height() * 7)
+            taken = wide * 80 // 100
+            p.drawPixmap(r.width() - wide, 0, pixels(pic, wide, r.height(), self.devicePixelRatioF(), .8, .25 if theme.NAME == 'day' else .6))
+        box(p, r, None, theme.BONE, 2)                        # paper, a gap, then the thin line, like a window of the site
+        box(p, r.adjusted(2, 2, -2, -2), None, theme.SLATE, 2)
+        box(p, r.adjusted(4, 4, -4, -4), None, theme.FRAME, 1)
         x, fm = theme.px(16), QFontMetrics(self._big())
         p.setFont(self._big())
         p.setPen(QColor(theme.BONE))
@@ -194,7 +245,7 @@ class Banner(QWidget):
         p.setPen(QColor(theme.ASH))
         fs = QFontMetrics(self.font())
         # the line sits on the solid part: cut it there rather than run over the picture
-        room = r.width() - 2 * x - (0 if pic.isNull() else w * 80 // 100)
+        room = r.width() - 2 * x - taken
         y = theme.px(12) + fm.height() + fs.ascent()
         if self.small():
             t = fm.horizontalAdvance(self.title) + theme.px(18)
@@ -335,7 +386,7 @@ class ModDelegate(QStyledItemDelegate):
         text = ix.data(Qt.DisplayRole) or ''
         if col == C_ON:
             if opt.state & QStyle.State_Selected:
-                p.fillRect(QRect(r.left(), r.top(), theme.px(4), r.height() - 1), QColor(theme.EMBER))
+                p.fillRect(QRect(r.left(), r.top(), theme.px(4), r.height() - 1), QColor(theme.AMBER))
             self.switch(p, self.switch_rect(r), Qt.CheckState(ix.data(Qt.CheckStateRole)) == Qt.Checked, enabled, cur and tree.hasFocus())
         elif col == C_MOD:
             f = QFont(opt.font)
@@ -363,7 +414,7 @@ class ModDelegate(QStyledItemDelegate):
                         p.drawText(QRect(x, r.top(), r.right() - x, r.height()), Qt.AlignVCenter, '+')
                         break
                 cap = QRect(x, r.center().y() - h // 2, w, h)
-                rounded(p, cap, 4, theme.RAISED, theme.EDGE)
+                box(p, cap, theme.RAISED, theme.EDGE)
                 p.setPen(QColor(theme.BONE))
                 p.drawText(cap, Qt.AlignCenter, fm.elidedText(k, Qt.ElideRight, w - 4))
                 x += w + theme.px(4)
@@ -406,28 +457,19 @@ class ModDelegate(QStyledItemDelegate):
 
     @staticmethod
     def switch(p, r, on, enabled, focus):
-        fill = theme.EMBER if on else theme.NIGHT
-        rounded(p, r, r.height() / 2, fill if enabled else theme.BAND, (theme.EMBER if on else theme.EDGE) if enabled else theme.LINE, 1.5)
-        d = r.height() - theme.px(7)
-        x = r.right() - d - theme.px(3) if on else r.left() + theme.px(4)
-        knob = QRect(x, r.center().y() - d // 2, d, d)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor((theme.INK if on else theme.ASH) if enabled else theme.LINE))
-        p.drawEllipse(knob)
-        if on and enabled:                                    # a tick beside the knob: on and off differ in shape, not only in colour
-            p.setPen(QPen(QColor(theme.INK), max(1.6, theme.px(2)), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            cx, cy, s = r.left() + r.height() * .55, r.center().y() + .5, r.height() * .16
-            path = QPainterPath()
-            path.moveTo(cx - s, cy)
-            path.lineTo(cx - s * .2, cy + s)
-            path.lineTo(cx + s * 1.3, cy - s)
-            p.setBrush(Qt.NoBrush)
-            p.drawPath(path)
+        """A square slide switch. On is gold with a tick, off is empty: they differ in shape too, not only in colour."""
+        line = (theme.AMBER if on else theme.EDGE) if enabled else theme.LINE
+        box(p, r, theme.BAND if not enabled else theme.AMBER if on else theme.NIGHT, line, 2)
+        d = r.height() - theme.px(8)
+        x = r.right() + 1 - d - theme.px(4) if on else r.left() + theme.px(4)
+        p.fillRect(QRect(x, r.top() + (r.height() - d) // 2, d, d), QColor((theme.NIGHT if on else theme.ASH) if enabled else theme.LINE))
+        if on and enabled:
+            s = max(1, theme.px(2))                           # the tick, in square dots
+            cx, cy = r.left() + theme.px(6), r.top() + r.height() // 2
+            for dx, dy in ((0, 0), (1, 1), (2, 0), (3, -1), (4, -2)):
+                p.fillRect(QRect(cx + dx * s, cy + dy * s - s // 2, s, s + s // 2), QColor(theme.NIGHT))
         if focus:
-            p.setPen(QPen(QColor(theme.AMBER), 2))
-            p.setBrush(Qt.NoBrush)
-            f = r.adjusted(-3, -3, 3, 3)
-            p.drawRoundedRect(f, f.height() / 2, f.height() / 2)
+            box(p, r.adjusted(-4, -4, 4, 4), None, theme.BONE if on else theme.AMBER, 2)
 
     def editorEvent(self, e, model, opt, ix):
         """One click anywhere in the switch column flips it."""
@@ -511,22 +553,20 @@ class CardDelegate(QStyledItemDelegate):
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         r = opt.rect.adjusted(theme.px(5), theme.px(5), -theme.px(5), -theme.px(5))
         sel, view = opt.state & QStyle.State_Selected, opt.widget
-        path = QPainterPath()
-        path.addRoundedRect(QRectF(r), 8, 8)
-        p.fillPath(path, QColor(theme.PICK if sel else theme.BAND if opt.state & QStyle.State_MouseOver else theme.SLATE))
+        p.fillRect(r, QColor(theme.PICK if sel else theme.BAND if opt.state & QStyle.State_MouseOver else theme.SLATE))
         ph = self.picture_height(r.width())
-        pic = d.get('image') or (art('group-' + d.get('picture', 'other')) if theme.ART else None)
-        p.setClipPath(path)
-        if pic is not None and not pic.isNull():
+        pic = d.get('image')
+        ours = None if pic else art('group-' + d.get('picture', 'other')) if theme.ART else None
+        if ours is not None and not ours.isNull():
+            p.drawPixmap(r.left(), r.top(), pixels(ours, r.width(), ph, view.devicePixelRatioF()))
+        elif pic is not None and not pic.isNull():
             p.drawPixmap(r.left(), r.top(), cover(pic, r.width(), ph, view.devicePixelRatioF(), 1 if d.get('own') else .5))      # a shipped cover has its title at the bottom
         else:
             p.fillRect(QRect(r.left(), r.top(), r.width(), ph), QColor(theme.BAND))
-        p.setClipping(False)
+        p.fillRect(QRect(r.left(), r.top() + ph, r.width(), 2), QColor(theme.FRAME))
         pad = theme.px(12)
         x, w, y = r.left() + pad, r.width() - 2 * pad, r.top() + ph + theme.px(9)
-        f = QFont(opt.font)
-        f.setBold(True)
-        f.setPointSizeF(opt.font.pointSizeF() * 1.1)
+        f = theme.head(12)
         fm, fs = QFontMetrics(f), QFontMetrics(opt.font)
         p.setFont(f)
         p.setPen(QColor(theme.BONE))
@@ -541,12 +581,14 @@ class CardDelegate(QStyledItemDelegate):
         p.drawText(x, by.top() - theme.px(8) - fs.descent(), fs.elidedText(d.get('facts', ''), Qt.ElideRight, w))
         pill(p, x, by.center().y(), d.get('state', ''), d.get('tone', 'none'), opt.font, by.left() - theme.px(6))
         hot = d.get('button') in ('Get', 'Update')
-        rounded(p, by, 6, theme.EMBER if hot else theme.RAISED, theme.EMBER if hot else theme.EDGE)
-        p.setFont(f if hot else opt.font)
+        raised(p, by, *((theme.EMBER, theme.REDHI, theme.REDLO) if hot else (theme.RAISED, theme.HI, theme.LO)))
+        fb = QFont(opt.font)
+        fb.setBold(hot)
+        p.setFont(fb)
         p.setPen(QColor(theme.INK if hot else theme.BONE))
         p.drawText(by, Qt.AlignCenter, d.get('button', ''))
         focus = view.hasFocus() and view.currentIndex() == ix
-        rounded(p, r, 8, None, theme.AMBER if focus else theme.EMBER if sel else theme.LINE, 2.4 if focus or sel else 1)
+        box(p, r, None, theme.AMBER if focus else theme.BONE if sel else theme.FRAME, 3 if focus else 2)
         p.restore()
 
     @staticmethod
@@ -585,10 +627,10 @@ def two_lines(fm, text, w):
 
 
 class Picture(QWidget):
-    """A picture that fills its box, with rounded corners."""
+    """A picture that fills its box, in a thin frame. Our own are shown in pixels, those of mods stay as they are."""
     def __init__(self, ratio=.45):
         super().__init__()
-        self.pm, self.ratio, self.usual, self.whole = QPixmap(), ratio, ratio, False
+        self.pm, self.ratio, self.usual, self.whole, self.ours = QPixmap(), ratio, ratio, False, False
         sp = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         sp.setHeightForWidth(True)                            # so the layout keeps room for it
         self.setSizePolicy(sp)
@@ -605,6 +647,7 @@ class Picture(QWidget):
     def show_picture(self, pm, whole=False):
         """whole: nothing may be cut off (a mod's own cover has its name on it); the box takes the picture's shape."""
         self.pm, self.whole = pm if pm is not None else QPixmap(), whole
+        self.ours = self.pm.cacheKey() in [a.cacheKey() for a in _art.values()]
         self.ratio = min(.6, max(.3, self.pm.height() / self.pm.width())) if whole and not self.pm.isNull() else self.usual
         self.updateGeometry()
         self.setVisible(theme.ART and not self.pm.isNull())
@@ -612,10 +655,6 @@ class Picture(QWidget):
 
     def paintEvent(self, _):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        path = QPainterPath()
-        path.addRoundedRect(QRectF(self.rect()), 6, 6)
-        p.setClipPath(path)
         if self.whole:
             p.setRenderHint(QPainter.SmoothPixmapTransform)
             p.fillRect(self.rect(), QColor(theme.BAND))
@@ -623,5 +662,6 @@ class Picture(QWidget):
             p.drawPixmap(QRectF((self.width() - s.width()) / 2, (self.height() - s.height()) / 2, s.width(), s.height()), self.pm,
                          QRectF(self.pm.rect()))
         else:
-            p.drawPixmap(0, 0, cover(self.pm, self.width(), self.height(), self.devicePixelRatioF()))
+            p.drawPixmap(0, 0, (pixels if self.ours else cover)(self.pm, self.width(), self.height(), self.devicePixelRatioF()))
+        box(p, self.rect(), None, theme.FRAME, 2)
         p.end()

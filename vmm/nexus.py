@@ -21,6 +21,7 @@ GONE = ('ARCHIVED', 'OLD_VERSION', 'REMOVED')
 SCAN_OK = ('VERIFIED', 'INTERNALLY_VERIFIED', 'MANUALLY_VERIFIED')
 MAX_JSON = 20 * 1024 * 1024
 KEY_PAGE = 'https://www.nexusmods.com/users/myaccount?tab=api'
+GAME_PAGE = 'https://www.nexusmods.com/%s' % NEXUS_DOMAIN
 IMAGE_HOST = 'staticdelivery.nexusmods.com'
 MAX_IMAGE = 3 * 1024 * 1024
 PAGE, MOST = 20, 80                       # mods per page; the most Nexus gives in one answer
@@ -44,6 +45,10 @@ def keyed_downloads():
 
 class NexusError(ValueError):
     pass
+
+
+class NoAnswer(NexusError):
+    """Nexus cannot be asked right now (no connection, down, too busy). It says nothing about the mod or the file."""
 
 
 class Cancelled(NexusError):
@@ -101,8 +106,8 @@ class Client:
 
     def _call(self, path, body=None, keyed=False):
         if self._clock() < Client.blocked_until:
-            raise NexusError('Nexus\'s request limit was reached. Try again after %s.'
-                             % time.strftime('%H:%M', time.localtime(Client.blocked_until)))
+            raise NoAnswer('Nexus\'s request limit was reached. Try again after %s.'
+                           % time.strftime('%H:%M', time.localtime(Client.blocked_until)))
         h = self._headers()
         if keyed:
             if not self._key:
@@ -116,14 +121,14 @@ class Client:
                 raw = r.read(MAX_JSON + 1)
         except urllib.error.HTTPError as e:
             raise self._http_error(e) from None
-        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
-            raise NexusError('Could not reach Nexus (%s).' % type(getattr(e, 'reason', e)).__name__) from None
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as e:
+            raise NoAnswer('Could not reach Nexus (%s).' % type(getattr(e, 'reason', e)).__name__) from None
         if len(raw) > MAX_JSON:
             raise NexusError('Nexus sent an unexpectedly large answer.')
         try:
             return json.loads(raw)
         except ValueError:
-            raise NexusError('Nexus sent an answer this version cannot read.') from None
+            raise NoAnswer('Nexus sent an answer this version cannot read.') from None      # also the sign-in page of a hotel network
 
     def _http_error(self, e):
         msg = ''
@@ -137,10 +142,10 @@ class Client:
         if e.code == 429:
             now = self._clock()
             Client.blocked_until = now - now % 3600 + 3600
-            return NexusError('Nexus\'s request limit was reached. Try again after the full hour.')
+            return NoAnswer('Nexus\'s request limit was reached. Try again after the full hour.')
         if e.code == 401:
             return NexusError('Nexus did not accept the API key%s' % (': ' + msg if msg else '.'))
-        return NexusError('Nexus answered %d%s' % (e.code, ': ' + msg if msg else '.'))
+        return (NoAnswer if e.code in (403, 408) or e.code >= 500 else NexusError)('Nexus answered %d%s' % (e.code, ': ' + msg if msg else '.'))
 
     def _graphql(self, query, variables=None):
         d = self._call('/v2/graphql', dict({'query': query}, **({'variables': variables} if variables else {})))
@@ -161,7 +166,7 @@ class Client:
                 ids = [i for i in ids if i not in gone]
                 continue
             if errs or not data:
-                raise NexusError('Nexus could not answer: %s' % str((errs or [{}])[0].get('message', 'no data'))[:200])
+                raise NoAnswer('Nexus could not answer: %s' % str((errs or [{}])[0].get('message', 'no data'))[:200])
             for i in ids:
                 out[i] = {'name': (data.get('i%d' % i) or {}).get('name') or 'Mod %d' % i,
                           'files': sorted((_file(i, f) for f in data.get('m%d' % i) or []), key=lambda f: f['file_id'])}
@@ -224,7 +229,7 @@ class Client:
             raise ValueError('not an md5')
         d, errs = self._graphql('{ fileHashes(md5s: ["%s"]){ gameId modFileId modFile { modId } } }' % md5)
         if errs or d is None:
-            raise NexusError('Nexus could not look the file up.')
+            raise NoAnswer('Nexus could not look the file up.')
         return [(int(h['modFile']['modId']), int(h['modFileId'])) for h in d.get('fileHashes') or []
                 if str(h.get('gameId')) == str(NEXUS_GAME_ID) and h.get('modFile')]
 

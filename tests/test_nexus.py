@@ -380,3 +380,24 @@ def test_link_starts_the_window_only_if_none_is_open(data, monkeypatch):
     assert len(launched) == 1 and len(install.take_links(data)) == 3 and install.take_links(data) == []
     import ctypes
     ctypes.WinDLL('kernel32').CloseHandle(ctypes.c_void_p(mark))
+
+
+@pytest.mark.parametrize('what', ['no net', 'cut off', 'web page', 429, 403, 503])
+def test_silence_is_not_an_answer(what, monkeypatch):
+    import http.client, io, urllib.error
+    monkeypatch.setattr(nexus.Client, 'blocked_until', 0)
+
+    def api(req, timeout=0):
+        if what == 'no net':
+            raise urllib.error.URLError(OSError('getaddrinfo failed'))
+        if what == 'cut off':
+            raise http.client.IncompleteRead(b'')
+        if what == 'web page':                                 # a hotel network answers everything with its sign-in page
+            return io.BytesIO(b'<html>')
+        raise urllib.error.HTTPError(req.full_url, what, 'x', {}, io.BytesIO(b'{}'))
+    with pytest.raises(nexus.NoAnswer):
+        nexus.Client(None, api).by_md5('0' * 32)
+    with pytest.raises(nexus.NexusError) as e:                 # a plain no is an answer
+        nexus.Client(None, lambda req, timeout=0: (_ for _ in ()).throw(urllib.error.HTTPError(req.full_url, 404, 'x', {}, io.BytesIO(b'{}'))),
+                     clock=lambda: 1e12).by_md5('0' * 32)
+    assert not isinstance(e.value, nexus.NoAnswer)

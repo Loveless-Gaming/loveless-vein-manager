@@ -202,6 +202,84 @@ def test_own_downloads_are_recognised_by_content(tab, win, monkeypatch, tmp_path
     assert in_game(win) == 'two' and tab.queue.history()[0]['state'] == 'done'
 
 
+@pytest.fixture
+def silent(tab, monkeypatch):
+    """Nexus does not answer until silent.on is False. It counts how often it was asked."""
+    class Net:
+        on, asked = True, 0
+    real = FakeClient.by_md5
+
+    def by_md5(self, md5):
+        Net.asked += 1
+        if Net.on:
+            raise nexus.NoAnswer('Could not reach Nexus (gaierror).')
+        return real(self, md5)
+    monkeypatch.setattr(FakeClient, 'by_md5', by_md5)
+    return Net
+
+
+def test_files_can_be_added_while_nexus_is_silent(tab, win, silent, monkeypatch, tmp_path):      # noqa: F811
+    empty, asked = tmp_path / 'dl' / 'empty.zip', []
+    empty.write_bytes(b'')
+    other = make_zip(str(tmp_path / 'dl' / 'Lamp.zip'), {'Lamp/Scripts/main.lua': 'lamp'})
+    monkeypatch.setattr(tab, 'ask', lambda text: asked.append(text) or False)
+    tab.add_paths([FakeClient.zip, other, str(empty)])
+    assert silent.asked == 1 and len(asked) == 1 and 'renamed.zip\nLamp.zip' in asked[0]      # one try and one question for all
+    assert 'empty.zip: empty' in win.msgs[-1][1] and 'Lamp' not in win.msgs[-1][1]
+    assert sources.load(win.data)['added'] == [] and tab.queue.history() == []             # no: nothing stays behind
+    monkeypatch.setattr(tab, 'ask', lambda text: True)
+    tab.add_paths([FakeClient.zip, other])
+    mine = sources.load(win.data)['added']
+    assert [m['name'] for m in mine] == ['renamed', 'Lamp'] and all(m['unchecked'] and not m['nexus'] for m in mine)
+    assert not {m['id'] for m in mine} & set(win.session.profile_ids()) and in_game(win) != 'two'      # in the list, off, nothing in the game
+    assert win.session.modset.by_id['lamp']['unchecked']
+
+
+def test_the_check_is_made_up_for_later(tab, win, silent, tmp_path):      # noqa: F811
+    lamp = make_zip(str(tmp_path / 'dl' / 'Lamp.zip'), {'Lamp/Scripts/main.lua': 'lamp'})
+    tab.add_paths([lamp])
+    import hashlib
+    silent.on, FakeClient.md5 = False, hashlib.md5(open(lamp, 'rb').read()).hexdigest()
+    page = [info_for(b'', mod_id=600, file_id=9, name='Lamp main', bytes=os.path.getsize(lamp))]      # a page of which nothing else is in the list
+    FakeClient.files = page
+    d = win.session.modset.by_id['homestead']
+    d['nexus'] = {'mod_id': 1}
+    tab.add_paths([lamp])
+    m, = sources.load(win.data)['added']
+    assert 'check is done' in win.msgs[-1][1] and m['id'] == 'lamp' and m['nexus']['file_id'] == 9 and 'unchecked' not in m
+    assert sources._status(win.session.lib, win.session.modset.by_id['lamp'], {'name': 'Lamp', 'files': page})['state'] == 'current'      # updates work from now on
+    tab.add_paths([lamp])
+    assert 'already use this file' in win.msgs[-1][1] and len(sources.load(win.data)['added']) == 1
+
+
+def test_a_blocked_file_that_got_in_unchecked_is_named(tab, win, silent, tmp_path):      # noqa: F811
+    lamp = make_zip(str(tmp_path / 'dl' / 'Lamp.zip'), {'Lamp/Scripts/main.lua': 'lamp'})
+    tab.add_paths([lamp])
+    import hashlib
+    silent.on, FakeClient.md5 = False, hashlib.md5(open(lamp, 'rb').read()).hexdigest()
+    FakeClient.files = [info_for(b'', mod_id=600, file_id=9, scan='QUARANTINED')]
+    tab.add_paths([lamp])
+    assert 'quarantined' in win.msgs[-1][1] and 'already in your list as "Lamp"' in win.msgs[-1][1]
+
+
+def test_a_browser_download_is_never_taken_by_its_size_alone(tab, win, silent):      # noqa: F811
+    with pytest.raises(nexus.NexusError, match='not checked and not added.*Add a downloaded file'):
+        tab._arrived({'mod_id': 600, 'file_id': 9, 'group': '', 'info': {}}, FakeClient.zip)
+    assert sources.load(win.data)['added'] == []
+
+
+def test_no_answer_offers_the_browser(tab, win):               # noqa: F811
+    tab.no_answer('Could not reach Nexus (gaierror).')
+    win.msgs[-1][2]['Open Nexus in the browser']()
+    assert 'still works' in win.msgs[-1][1] and tab.opened == [nexus.GAME_PAGE]
+    win.browse.wanted, win.browse.page = 600, None
+    win.browse.no_page(7, 'x')                                 # not the mod that is open: nothing happens
+    assert not win.browse.open_btn.isEnabled()
+    win.browse.no_page(600, 'Could not reach Nexus.')
+    win.browse.open()
+    assert win.browse.open_btn.isEnabled() and tab.opened[-1].endswith('/vein/mods/600?tab=files')
+
+
 def test_a_link_waits_while_a_job_runs(tab, win, data):       # noqa: F811
     install.handle_nxm(data, 'nxm://vein/mods/600/files/9?key=abc&expires=99')
     win.setEnabled(False)

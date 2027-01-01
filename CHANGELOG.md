@@ -1,9 +1,19 @@
 # Changelog
 
-## Not released yet, only in the source
+## 0.7.1 beta
 
-- **Open source:** the source is public, under the GNU General Public License, version 3 or later (`LICENSE`).
+0.7.0 was never released; 0.7.1 holds all of it.
+
+- **Safety fix:** a mod set file (Settings > "Load a mod set...") can no longer make the manager write, replace or delete files outside the game folder. Paths with `..`, a drive letter or a `:` are refused when the set is loaded, when the plan is made and again before anything is changed, and so are paths that a link or junction would lead out of the game folder. Versions up to 0.6.0 are affected: load only sets you trust with those.
+- **New look**, the one of [lovelessgaming.com](https://lovelessgaming.com): teal windows with double frames, pixel letters for titles, pixel pictures, square switches and a new icon. Everything is where it was.
+- The dark, light and high contrast colors, the colors for color-blind players and text up to 175% came along. "Wider letters" also changes the titles, and "Show pictures" still turns the pictures off.
 - A program you download can no longer be switched to a personal Nexus key with a file beside it. That works only in a build made for your own tests.
+- Program code (`.dll`, `.asi`) you said yes to is remembered when you switch a version or use "Update all": the same file isn't asked about again, a new or changed one is, by name. A newly added mod isn't asked about; its notice says it holds program code.
+- Health warns about single `.pak` mods from before VEIN 0.026, which the game no longer loads.
+- Fixed: mods whose files lie at the top of the archive, without a folder of their own, are unpacked now.
+- **Works when Nexus doesn't answer:** you can still add files you already have. The manager asks first, because it can't check them then, and marks them "not checked by Nexus". Add the same file again later and the check is made up for.
+- Discover and Updates offer to open Nexus in your browser when they can't reach it.
+- **Open source:** the source is public, under the GNU General Public License, version 3 or later (`LICENSE`).
 
 ## 0.6.0 beta
 

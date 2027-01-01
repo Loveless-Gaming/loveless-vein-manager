@@ -24,8 +24,8 @@ SHAPES = {
 
 def pixmap(name, colour, size):
     dpr = max((s.devicePixelRatio() for s in QGuiApplication.screens()), default=1)
-    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{c}" stroke-width="1.8" stroke-linecap="round" '
-           'stroke-linejoin="round">%s</svg>' % SHAPES[name]).replace('{c}', colour)
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{c}" stroke-width="2" stroke-linecap="square" '
+           'stroke-linejoin="miter">%s</svg>' % SHAPES[name]).replace('{c}', colour)
     pm = QPixmap(QSize(round(size * dpr), round(size * dpr)))
     pm.fill(Qt.transparent)
     p = QPainter(pm)

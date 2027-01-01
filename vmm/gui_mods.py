@@ -193,7 +193,7 @@ class ModsPage(QWidget):
                 it.setCheckState(0, Qt.Checked if m['id'] in on else Qt.Unchecked)
                 k = known.of(m)
                 it.setText(C_MOD, k['name'])
-                it.setData(C_MOD, ROLE_SUB, k['about'] or ('Added by you' if m.get('user') else ''))
+                it.setData(C_MOD, ROLE_SUB, k['about'] or ('Added by you, not checked by Nexus' if m.get('unchecked') else 'Added by you' if m.get('user') else ''))
                 text, tone, why = self.fits(m)
                 it.setText(C_FITS, text)
                 it.setData(C_FITS, ROLE_TONE, tone)

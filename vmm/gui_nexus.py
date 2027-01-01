@@ -18,12 +18,27 @@ from .gui_updateall import UpdateAll
 from .widgets import Flow, calm, page
 
 UNKNOWN = 'Nexus does not know this file for VEIN'
+UNCHECKED = 'Nexus could not be asked about this file'
 STATE_TEXT = {'current': 'up to date', 'kept': 'newer file reviewed: keep this one', 'unknown': 'cannot tell which file this is', 'gone': 'page removed from Nexus'}
 
 
 def size_text(f):
     n = f.get('bytes') or (f.get('kb') or 0) * 1024
     return '%.1f MB' % (n / 1048576) if n >= 1048576 else '%d KB' % max(1, round(n / 1024))
+
+
+def unchecked_question(names):
+    """What to ask before files are added that Nexus could not be asked about."""
+    listed = '\n'.join(names[:12]) + ('\nand %d more' % (len(names) - 12) if len(names) > 12 else '')
+    if len(names) == 1:
+        text = ('Nexus does not answer right now, so the manager cannot tell whether this file is what its name says, or whether Nexus has blocked it as '
+                'unsafe:\n\n%s\n\nAdd it without the check? Only do this if you know where it comes from.\n\nIt gets an entry of its own in your list, '
+                'switched off and marked "not checked by Nexus". To make up for the check, add the same file again when Nexus is back.')
+    else:
+        text = ('Nexus does not answer right now, so the manager cannot tell whether these files are what their names say, or whether Nexus has blocked '
+                'one as unsafe:\n\n%s\n\nAdd them without the check? Only do this if you know where they come from.\n\nEach gets an entry of its own in '
+                'your list, switched off and marked "not checked by Nexus". To make up for the check, add the same files again when Nexus is back.')
+    return text % listed
 
 
 def day(f):
@@ -207,7 +222,12 @@ class NexusTab(QWidget):
             else:
                 self.info('Your mods are up to date.', 'good')
         ses, cl = self.win.session, self.client()
-        self.win.run_quiet(lambda: sources.check(ses, cl), done, busy='Asking Nexus about your mods...')
+        self.win.run_quiet(lambda: sources.check(ses, cl), done, busy='Asking Nexus about your mods...', failed=self.no_answer)
+
+    def no_answer(self, msg):
+        """A question to Nexus failed. What the manager does on this PC goes on; the rest is one click away in the browser."""
+        self.info(msg + '\n\nEverything on this PC still works: your mods, Apply, undo and Play. You can also add files you already have.', 'warn',
+                  [('Open Nexus in the browser', lambda: self.open_url(nexus.GAME_PAGE))])
 
     def get_update(self, m=None):
         m = m or self.selected()
@@ -321,7 +341,11 @@ class NexusTab(QWidget):
     def _arrived(self, item, path):
         """A file with the right size is in the Downloads folder. Its content decides: Nexus names it, or it is not taken."""
         name = os.path.basename(path)
-        info, files, md5 = self._identify(path)
+        try:
+            info, files, md5 = self._identify(path)
+        except nexus.NoAnswer as e:                           # never by its size alone: adding it unchecked is the user's own step
+            raise nexus.NexusError('%s So %s was not checked and not added. It is still in your Downloads folder: "Add a downloaded file" on the '
+                                   'Updates page adds it, now or later.' % (e, name)) from None
         if info is None:
             raise nexus.NotThatFile('%s has the right size, but Nexus does not know its content. Download it again, or add it yourself with '
                                     '"Add a downloaded file" on the Updates page.' % name)
@@ -462,7 +486,7 @@ class NexusTab(QWidget):
 
     def add_paths(self, paths):
         if paths:
-            self.win.run_quiet(lambda: [self._add_file(p) for p in paths], self._added_files, busy='Looking at your files...', many=True)
+            self.win.run_quiet(lambda: self._add_all(paths), self._added_files, busy='Looking at your files...', many=True)
 
     def _identify(self, path):
         """Nexus names the exact file by its content, so a renamed or damaged download cannot pass as something else.
@@ -482,8 +506,16 @@ class NexusTab(QWidget):
             shutil.copyfile(path, dest)
         return dest
 
-    def _add_file(self, path):
+    def _add_all(self, paths):
+        rows = []
+        for p in paths:                                       # one silence is enough: the next files don't wait for Nexus again
+            rows.append(self._add_file(p, ask=not any(err == UNCHECKED for _, _, err in rows)))
+        return rows
+
+    def _add_file(self, path, ask=True):
         try:
+            if not ask and nexus.archive_type(path):
+                return path, [], UNCHECKED
             info, files, md5 = self._identify(path)
             if info is None:
                 return path, [], UNKNOWN
@@ -493,23 +525,32 @@ class NexusTab(QWidget):
             self.queue.record(info['name'], info['version'], res, mod=info['mod_name'], mod_id=info['mod_id'], file_id=info['file_id'],
                               size=os.path.getsize(dest), done=os.path.getsize(dest), file=os.path.basename(dest))
             return path, res, ''
+        except nexus.NoAnswer:
+            return path, [], UNCHECKED
         except Exception as e:                                # noqa: BLE001  one bad file must not stop the others
             return path, [], str(e)
 
     def _added_files(self, rows):
-        bad = ['%s: %s' % (os.path.basename(p), err) for p, _, err in rows if err and err != UNKNOWN]
+        bad = ['%s: %s' % (os.path.basename(p), err) for p, _, err in rows if err and err not in (UNKNOWN, UNCHECKED)]
         got = [x for _, res, _ in rows for x in res]
+
+        def add(p, unchecked):
+            def store():
+                res = sources.store_local(self.win.session, p, unchecked)
+                self.queue.record(os.path.basename(p), '', res, size=os.path.getsize(p), done=os.path.getsize(p))
+                return res
+            try:
+                got.extend(self.win.change(store) or [])
+            except (ValueError, OSError, LibraryError) as e:
+                bad.append('%s: %s' % (os.path.basename(p), e))
+        silent = [p for p, _, err in rows if err == UNCHECKED]
+        if silent and self.ask(unchecked_question([os.path.basename(p) for p in silent])):
+            for p in silent:
+                add(p, True)
         for p in [p for p, _, err in rows if err == UNKNOWN]:
             if self.ask('Nexus does not know %s for VEIN, so nobody has scanned it there and it may be damaged or changed.\n\nAdd it anyway? '
                         'Only do this if you know where it comes from (for example the author\'s own GitHub page).' % os.path.basename(p)):
-                def store(p=p):
-                    res = sources.store_local(self.win.session, p)
-                    self.queue.record(os.path.basename(p), '', res, size=os.path.getsize(p), done=os.path.getsize(p))
-                    return res
-                try:
-                    got += self.win.change(store) or []
-                except (ValueError, OSError, LibraryError) as e:
-                    bad.append('%s: %s' % (os.path.basename(p), e))
+                add(p, False)
         if bad:
             self.info('Not added:\n' + '\n'.join(bad), 'warn', stay=True)
         self.queue.save()
@@ -529,7 +570,7 @@ class NexusTab(QWidget):
         """One notice about what arrived, with the next step as its button."""
         ses, lines = self.win.session, []
         for x in res:
-            lines.append({'same': '%s: you already use this file.', 'ready': '%s: the new version is here.', 'added': '%s is in your list, switched off.',
+            lines.append({'same': '%s: you already use this file.', 'checked': '%s: Nexus knows this file now, the check is done.', 'ready': '%s: the new version is here.', 'added': '%s is in your list, switched off.',
                           'review': '%s: saved in the library, but not switched on: ' + x['why'] + '.'}[x['result']] % x['name'])
             code = sources.check_code(ses, x['id'], x['version'], ses.modset.by_id.get(x['id'])) if x['result'] in ('ready', 'added') else []
             if sources.unknown_code(code):
@@ -544,7 +585,7 @@ class NexusTab(QWidget):
             acts.append(('Use it now', lambda: self.offer(ready[0]['id'], ready[0]['version'])))
         if new:
             acts.append(('Switch it on' if len(new) == 1 else 'Switch them on', lambda: self.win.switch_on([x['id'] for x in new])))
-        self.info('\n'.join(lines), 'good' if ready or new else 'warn' if any(x['result'] == 'review' for x in res) else 'info', acts, stay=bool(acts))
+        self.info('\n'.join(lines), 'good' if ready or new or all(x['result'] == 'checked' for x in res) else 'warn' if any(x['result'] == 'review' for x in res) else 'info', acts, stay=bool(acts))
 
     def offer(self, mod_id, version):
         """Straight to the plan, which shows every file change and asks."""

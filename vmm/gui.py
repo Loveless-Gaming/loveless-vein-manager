@@ -4,8 +4,8 @@ r"""The manager window (PySide6). Everything that changes the game goes through 
 plan, the user clicks Apply, and the plan's own hash is the approval. Long jobs run on a worker thread."""
 import os, re, sys, threading, time, traceback
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QObject, QRunnable, QSize, QThreadPool, QTimer, Qt, Signal
+from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLineEdit,
                                QLabel, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget)
 
@@ -144,7 +144,13 @@ class MainWindow(QMainWindow):
         sv.setSpacing(4)
         self.brand = label('', wrap=False)
         self.brand.setTextFormat(Qt.RichText)
-        sv.addWidget(self.brand)
+        self.brand.setAccessibleName(APP_NAME)
+        self.logo = label('', wrap=False)
+        bh = QHBoxLayout()
+        bh.setSpacing(8)
+        bh.addWidget(self.logo)
+        bh.addWidget(self.brand, 1)
+        sv.addLayout(bh)
         sv.addSpacing(8)
         self.side_area = QScrollArea()                        # big text in a low window: the menu scrolls
         self.side_area.setObjectName('menu')
@@ -296,8 +302,12 @@ class MainWindow(QMainWindow):
         self.profile_box.setMaximumWidth(theme.px(260))
         self.pages.restyle()
         self.side_width()
-        self.brand.setText('<span style="font-size:%.1fpt; font-weight:800;"><span style="color:%s">LOVELESS</span> VEIN</span>' % (13 * theme.SCALE, theme.EMBER))
+        self.brand.setText('<span style="color:%s">LOVELESS</span> VEIN' % theme.AMBER)
+        self.brand.setFont(theme.head(13))
+        self.logo.setPixmap(QPixmap(theme.resource('assets', 'logo.png')).scaledToHeight(theme.px(26), Qt.SmoothTransformation))
         self.btn_play.setIcon(icons.icon('play', theme.INK, theme.px(16)))
+        self.btn_play.setIconSize(QSize(theme.px(16), theme.px(16)))
+        self.btn_bell.setIconSize(QSize(theme.px(18), theme.px(18)))
         self.show_bell()
         self.notices.restyle()
         self.downloads.restyle()
@@ -323,7 +333,7 @@ class MainWindow(QMainWindow):
 
     def show_bell(self):
         n = self.notices.unread
-        self.btn_bell.setIcon(icons.icon('bell', theme.EMBER if n else theme.BONE, theme.px(18)))
+        self.btn_bell.setIcon(icons.icon('bell', theme.AMBER if n else theme.BONE, theme.px(18)))
         self.btn_bell.setText(str(n) if n else '')
         self.btn_bell.setToolButtonStyle(Qt.ToolButtonTextBesideIcon if n else Qt.ToolButtonIconOnly)
         self.btn_bell.setAccessibleName('Notices, %d new' % n if n else 'Notices')
